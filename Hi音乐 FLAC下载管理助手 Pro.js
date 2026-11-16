@@ -1,13 +1,14 @@
 // ==UserScript==
 // @name         Hi音乐 FLAC下载管理助手 Pro
 // @namespace    http://tampermonkey.net/
-// @version      3.5
-// @description  对接远程下载器
+// @version      3.6
+// @description  对接远程下载器并支持复制歌词
 // @author       sxz799
 // @match        https://flac.music.hi.cn/*
 // @grant        GM_xmlhttpRequest
 // @grant        GM_setValue
 // @grant        GM_getValue
+// @grant        unsafeWindow
 // @connect      *
 // ==/UserScript==
 (function () {
@@ -116,6 +117,98 @@
             toast.style.transform = "translateY(8px)";
             setTimeout(() => toast.remove(), 220);
         }, duration);
+    }
+
+    async function copyTextToClipboard(text, pageWindow) {
+        if (pageWindow.navigator.clipboard && pageWindow.isSecureContext) {
+            await pageWindow.navigator.clipboard.writeText(text);
+            return;
+        }
+
+        const textarea = document.createElement("textarea");
+        textarea.value = text;
+        textarea.setAttribute("readonly", "");
+        textarea.style.cssText = "position:fixed;left:-9999px;top:0";
+        document.body.appendChild(textarea);
+        textarea.focus();
+        textarea.select();
+
+        try {
+            if (!document.execCommand("copy")) {
+                throw new Error("浏览器未能复制歌词");
+            }
+        } finally {
+            textarea.remove();
+        }
+    }
+
+    function installLyricCopyOverride() {
+        const pageWindow = typeof unsafeWindow !== "undefined" ? unsafeWindow : window;
+        const originalFetch = pageWindow.fetch;
+        if (typeof originalFetch !== "function") return;
+
+        let suppressLrcDownload = false;
+        let suppressTimer = null;
+
+        pageWindow.addEventListener("flac-lyrics-copy-success", () => {
+            showToast("歌词已复制到剪贴板", "success");
+        });
+        pageWindow.addEventListener("flac-lyrics-copy-error", event => {
+            const reason = typeof event.detail === "string" ? `：${event.detail}` : "";
+            showToast(`复制歌词失败${reason}，已继续下载歌词文件`, "error", 3600);
+        });
+        const anchorPrototype = pageWindow.HTMLAnchorElement.prototype;
+        const originalAnchorClick = anchorPrototype.click;
+        anchorPrototype.click = function () {
+            if (suppressLrcDownload && /\.lrc$/i.test(this.download || "")) {
+                suppressLrcDownload = false;
+                pageWindow.clearTimeout(suppressTimer);
+                return;
+            }
+            return originalAnchorClick.call(this);
+        };
+
+        pageWindow.fetch = async function (input, init) {
+            const requestUrl = typeof input === "string" ? input : input && input.url;
+            let isLyricRequest = false;
+            try {
+                isLyricRequest = new pageWindow.URL(requestUrl, pageWindow.location.href)
+                    .searchParams.get("act") === "getLyric";
+            } catch {
+                // Leave non-URL fetch inputs to the page's original fetch implementation.
+            }
+
+            const response = await originalFetch.call(pageWindow, input, init);
+            if (!isLyricRequest || !response.ok) return response;
+
+            let payload;
+            try {
+                payload = await response.clone().json();
+            } catch {
+                return response;
+            }
+            if (payload.code !== 0) return response;
+
+            try {
+                if (typeof payload.data !== "string" || payload.data.length === 0) {
+                    throw new Error("歌词内容为空或格式不正确");
+                }
+                await copyTextToClipboard(payload.data, pageWindow);
+                suppressLrcDownload = true;
+                pageWindow.clearTimeout(suppressTimer);
+                suppressTimer = pageWindow.setTimeout(() => {
+                    suppressLrcDownload = false;
+                }, 3000);
+                pageWindow.dispatchEvent(new pageWindow.Event("flac-lyrics-copy-success"));
+            } catch (error) {
+                const message = error && error.message ? error.message : "剪贴板不可用";
+                pageWindow.dispatchEvent(new pageWindow.CustomEvent("flac-lyrics-copy-error", {
+                    detail: message
+                }));
+            }
+
+            return response;
+        };
     }
 
     function closeDialog(dialog, result, resolve) {
@@ -427,6 +520,7 @@
 
     // 初始化
     ensureLocalStorageState();
+    installLyricCopyOverride();
     setTimeout(() => {
         addDownloaderButtons();
     }, 1000);
