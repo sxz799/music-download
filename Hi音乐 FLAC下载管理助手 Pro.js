@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Hi音乐 FLAC下载管理助手 Pro
 // @namespace    http://tampermonkey.net/
-// @version      3.6
+// @version      3.7
 // @description  对接远程下载器并支持复制歌词
 // @author       sxz799
 // @match        https://flac.music.hi.cn/*
@@ -267,14 +267,24 @@
             messageEl.style.cssText = "font-size:13px;line-height:1.6;color:#555;white-space:pre-wrap;word-break:break-word;";
             card.appendChild(messageEl);
 
+            overlay.appendChild(card);
+            document.body.appendChild(overlay);
+
             let input = null;
             if (mode === "prompt") {
-                input = document.createElement("input");
+                const inputFrame = document.createElement("iframe");
+                inputFrame.title = "服务器地址输入框";
+                inputFrame.style.cssText = "display:block;width:100%;height:44px;margin-top:14px;border:0;";
+                card.appendChild(inputFrame);
+                const inputDocument = inputFrame.contentDocument;
+                inputDocument.body.style.margin = "0";
+
+                input = inputDocument.createElement("input");
                 input.type = "text";
                 input.value = defaultValue;
                 input.style.cssText = `
                     width:100%;
-                    margin-top:14px;
+                    height:44px;
                     padding:10px 12px;
                     border:1px solid #d9d9d9;
                     border-radius:8px;
@@ -282,7 +292,7 @@
                     font-size:13px;
                     box-sizing:border-box;
                 `;
-                card.appendChild(input);
+                inputDocument.body.appendChild(input);
             }
 
             const actions = document.createElement("div");
@@ -317,24 +327,7 @@
             function finalize(result) {
                 if (finished) return;
                 finished = true;
-                document.removeEventListener("keydown", onKeydown);
                 closeDialog(overlay, result, resolve);
-            }
-
-            function onKeydown(event) {
-                if (!document.body.contains(overlay)) {
-                    document.removeEventListener("keydown", onKeydown);
-                    return;
-                }
-                if (event.key === "Escape") {
-                    event.preventDefault();
-                    finalize(mode === "prompt" ? null : false);
-                    return;
-                }
-                if (event.key === "Enter" && mode === "prompt" && document.activeElement === input) {
-                    event.preventDefault();
-                    finalize(input.value);
-                }
             }
 
             cancelBtn.onclick = () => finalize(mode === "prompt" ? null : false);
@@ -343,16 +336,12 @@
             actions.appendChild(cancelBtn);
             actions.appendChild(confirmBtn);
             card.appendChild(actions);
-            overlay.appendChild(card);
-            document.body.appendChild(overlay);
 
             overlay.addEventListener("click", event => {
                 if (event.target === overlay) {
                     finalize(mode === "prompt" ? null : false);
                 }
             });
-
-            document.addEventListener("keydown", onKeydown);
 
             requestAnimationFrame(() => {
                 overlay.style.opacity = "1";
