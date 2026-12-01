@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Hi音乐 FLAC下载管理助手 Pro
 // @namespace    http://tampermonkey.net/
-// @version      3.7
+// @version      3.8
 // @description  对接远程下载器并支持复制歌词
 // @author       sxz799
 // @match        https://flac.music.hi.cn/*
@@ -363,17 +363,17 @@
     function showPrompt(message, defaultValue = "", title = "请输入") {
         return openDialog({ title, message, mode: "prompt", defaultValue, confirmText: "保存" });
     }
-    
+
     // 获取服务器地址
     function getServerUrl() {
         return GM_getValue(SERVER_CONFIG_KEY, "http://localhost:8080");
     }
-    
+
     // 设置服务器地址
     function setServerUrl(url) {
         GM_setValue(SERVER_CONFIG_KEY, url);
     }
-    
+
     // 配置服务器地址
     async function configServer() {
         const currentUrl = getServerUrl();
@@ -383,7 +383,7 @@
             showToast("服务器地址已保存：" + newUrl.trim(), "success");
         }
     }
-    
+
     // 推送单个音乐到下载器
     function pushToDownloader(item, showAlert = true) {
         const serverUrl = getServerUrl();
@@ -415,7 +415,7 @@
             });
         });
     }
-    
+
     // 添加远程下载器操作按钮
     function addDownloaderButtons() {
         const actions = document.querySelector(".download-actions");
@@ -427,8 +427,8 @@
         configBtn.className = "flac-config-btn";
         configBtn.innerHTML = "⚙️ 配置地址";
         configBtn.style.cssText = `
-            margin-left: 10px;
-            padding: 8px 16px;
+
+            padding: 5px 17px 5px 17px;
             border: 1px solid #1677ff;
             border-radius: 6px;
             background: #fff;
@@ -444,8 +444,7 @@
         pushBtn.className = "flac-push-btn";
         pushBtn.innerHTML = "🚀 远程推送";
         pushBtn.style.cssText = `
-            margin-left: 10px;
-            padding: 8px 16px;
+            padding: 5px 17px 5px 17px;
             border: none;
             border-radius: 6px;
             background: linear-gradient(135deg, #722ed1 0%, #531dab 100%);
@@ -475,7 +474,7 @@
                 showToast("没有找到下载地址", "error", 3600);
                 return;
             }
-            
+
             pushToDownloader({
                 name: name,
                 url: link.href,
